@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Card, Cargando, EmptyState, ErrorState } from '../../components/ui/Estados'
 import { Modal } from '../../components/ui/Modal'
@@ -47,11 +47,23 @@ export function EmpleadaVentas() {
   const [error, setError] = useState<string | null>(null)
   const [liquidacionAbierta, setLiquidacionAbierta] = useState(false)
 
+  // Condición de carrera (0089): al entrar a la pantalla el filtro por defecto ("mes") ya
+  // dispara una petición; si la persona toca "Hoy" casi enseguida (lo normal), se dispara una
+  // SEGUNDA petición más chica mientras la primera (más grande, más lenta) sigue en el aire. Sin
+  // esto, la que responda de ÚLTIMO pisa el resultado — sin importar cuál se pidió de último —
+  // así que a veces "Hoy" mostraba todo el mes acumulado, al azar según qué tan rápido
+  // respondiera la red cada vez. generacionRef marca cuál fue la petición MÁS RECIENTE; una
+  // respuesta vieja que llega tarde se descarta en vez de pisar la buena.
+  const generacionRef = useRef(0)
+
   useEffect(() => {
     if (!profesional) return
     const { desde, hasta } = rangoDeFiltro(filtro, desdeManual, hastaManual)
+    const miGeneracion = ++generacionRef.current
     setComisiones(null)
-    listarComisiones(profesional.id, desde, hasta).then(setComisiones).catch((e) => setError(e.message))
+    listarComisiones(profesional.id, desde, hasta)
+      .then((r) => { if (generacionRef.current === miGeneracion) setComisiones(r) })
+      .catch((e) => { if (generacionRef.current === miGeneracion) setError(e.message) })
   }, [profesional, filtro, desdeManual, hastaManual])
 
   const generadas = comisiones?.filter((c) => c.valor > 0) ?? []
